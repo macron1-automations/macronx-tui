@@ -29,3 +29,6 @@ ratatui-image = "2.0.1"
 rodio = "0.22"
 image = "0.25"
 arboard = { version = "3", features = ["wayland-data-control"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
