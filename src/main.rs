@@ -7,10 +7,10 @@ mod models;
 mod ui;
 
 use std::io;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crossterm::{
-    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind},
+    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -35,7 +35,6 @@ fn main() -> anyhow::Result<()> {
     // Query the terminal for font size and graphics protocol support.
     // Must happen after entering the alternate screen but before reading events.
     app.set_picker(create_picker());
-    drain_pending_events();
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
@@ -93,35 +92,10 @@ fn create_picker() -> Picker {
     picker
 }
 
-const STARTUP_QUIT_GRACE: Duration = Duration::from_millis(500);
-
-fn drain_pending_events() {
-    while let Ok(Some(_)) = poll_event(Duration::ZERO) {}
-}
-
-fn poll_event(timeout: Duration) -> io::Result<Option<Event>> {
-    match event::poll(timeout) {
-        Ok(true) => match event::read() {
-            Ok(ev) => Ok(Some(ev)),
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {
-                Ok(None)
-            }
-            Err(e) => Err(e),
-        },
-        Ok(false) => Ok(None),
-        Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {
-            Ok(None)
-        }
-        Err(e) => Err(e),
-    }
-}
-
 fn run_app(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     app: &mut App,
 ) -> anyhow::Result<()> {
-    let started_at = Instant::now();
-
     loop {
         terminal.draw(|f| ui::render(f, app))?;
 
@@ -137,25 +111,20 @@ fn run_app(
             Duration::from_millis(200)
         };
 
-        let ignore_quit = started_at.elapsed() < STARTUP_QUIT_GRACE;
-
-        if let Some(Event::Key(key)) = poll_event(timeout)? {
-            // Only handle key press events (not release/repeat on Windows)
-            if key.kind == KeyEventKind::Press
-                && !(ignore_quit && matches!(key.code, KeyCode::Char('q') | KeyCode::Char('Q')))
-            {
-                app.handle_key(key.code);
+        if event::poll(timeout)? {
+            if let Event::Key(key) = event::read()? {
+                // Only handle key press events (not release/repeat on Windows)
+                if key.kind == KeyEventKind::Press {
+                    app.handle_key(key.code);
+                }
             }
         }
 
         // Drain any additional pending key events so held-down keys coalesce
         // into a single state update (and thus one redraw) per frame.
-        while let Some(ev) = poll_event(Duration::ZERO)? {
-            if let Event::Key(key) = ev {
-                if key.kind == KeyEventKind::Press
-                    && !(ignore_quit
-                        && matches!(key.code, KeyCode::Char('q') | KeyCode::Char('Q')))
-                {
+        while event::poll(Duration::ZERO)? {
+            if let Event::Key(key) = event::read()? {
+                if key.kind == KeyEventKind::Press {
                     app.handle_key(key.code);
                 }
             }
