@@ -1,6 +1,6 @@
 [package]
 name = "macronx-tui"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 description = "A fast, keyboard-driven terminal user interface for MacronX OSINT pipeline"
 license = "MIT"

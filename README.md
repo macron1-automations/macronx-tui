@@ -32,7 +32,7 @@ Download the release binary directly into `~/.local/bin` and make it executable:
 
 ```bash
 mkdir -p ~/.local/bin && \
-curl -fsSL https://github.com/macron1-automations/macronx-tui/releases/download/v1.0.2/macronx-tui -o ~/.local/bin/macronx-tui && \
+curl -fsSL https://github.com/macron1-automations/macronx-tui/releases/download/v1.0.3/macronx-tui -o ~/.local/bin/macronx-tui && \
 chmod +x ~/.local/bin/macronx-tui
 ```
 
