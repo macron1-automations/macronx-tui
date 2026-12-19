@@ -64,6 +64,23 @@ fn create_picker() -> Picker {
     picker
 }
 
+fn poll_event(timeout: Duration) -> io::Result<Option<Event>> {
+    match event::poll(timeout) {
+        Ok(true) => match event::read() {
+            Ok(ev) => Ok(Some(ev)),
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        },
+        Ok(false) => Ok(None),
+        Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 fn run_app(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     app: &mut App,
@@ -83,19 +100,17 @@ fn run_app(
             Duration::from_millis(200)
         };
 
-        if event::poll(timeout)? {
-            if let Event::Key(key) = event::read()? {
-                // Only handle key press events (not release/repeat on Windows)
-                if key.kind == KeyEventKind::Press {
-                    app.handle_key(key.code);
-                }
+        if let Some(Event::Key(key)) = poll_event(timeout)? {
+            // Only handle key press events (not release/repeat on Windows)
+            if key.kind == KeyEventKind::Press {
+                app.handle_key(key.code);
             }
         }
 
         // Drain any additional pending key events so held-down keys coalesce
         // into a single state update (and thus one redraw) per frame.
-        while event::poll(Duration::ZERO)? {
-            if let Event::Key(key) = event::read()? {
+        while let Some(ev) = poll_event(Duration::ZERO)? {
+            if let Event::Key(key) = ev {
                 if key.kind == KeyEventKind::Press {
                     app.handle_key(key.code);
                 }
