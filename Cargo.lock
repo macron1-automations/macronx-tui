@@ -1449,6 +1449,7 @@ dependencies = [
  "arboard",
  "crossterm",
  "image",
+ "libc",
  "ratatui",
  "ratatui-image",
  "reqwest",

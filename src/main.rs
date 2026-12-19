@@ -58,27 +58,38 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn create_picker() -> Picker {
-    let mut picker = Picker::from_termios().unwrap_or_else(|_| Picker::new((10, 20)));
-    picker.guess_protocol();
-    picker
+#[cfg(unix)]
+fn get_fd_flags(fd: libc::c_int) -> Option<libc::c_int> {
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags >= 0 { Some(flags) } else { None }
 }
 
-fn poll_event(timeout: Duration) -> io::Result<Option<Event>> {
-    match event::poll(timeout) {
-        Ok(true) => match event::read() {
-            Ok(ev) => Ok(Some(ev)),
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {
-                Ok(None)
-            }
-            Err(e) => Err(e),
-        },
-        Ok(false) => Ok(None),
-        Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {
-            Ok(None)
+#[cfg(unix)]
+fn set_fd_flags(fd: libc::c_int, flags: libc::c_int) {
+    let _ = unsafe { libc::fcntl(fd, libc::F_SETFL, flags) };
+}
+
+fn create_picker() -> Picker {
+    let mut picker = Picker::from_termios().unwrap_or_else(|_| Picker::new((10, 20)));
+    // Workaround for ratatui-image 2.0.1 bug: query_device_attrs() sets O_NONBLOCK
+    // on stdin (shared with stdout/stderr on a PTY) and returns early on timeout
+    // without restoring fd flags or termios, causing EAGAIN (os error 35) on draw.
+    #[cfg(unix)]
+    {
+        let saved_stdin = get_fd_flags(libc::STDIN_FILENO);
+        let saved_stdout = get_fd_flags(libc::STDOUT_FILENO);
+        picker.guess_protocol();
+        if let Some(flags) = saved_stdin {
+            set_fd_flags(libc::STDIN_FILENO, flags);
         }
-        Err(e) => Err(e),
+        if let Some(flags) = saved_stdout {
+            set_fd_flags(libc::STDOUT_FILENO, flags);
+        }
+        let _ = enable_raw_mode();
     }
+    #[cfg(not(unix))]
+    picker.guess_protocol();
+    picker
 }
 
 fn run_app(
@@ -100,17 +111,19 @@ fn run_app(
             Duration::from_millis(200)
         };
 
-        if let Some(Event::Key(key)) = poll_event(timeout)? {
-            // Only handle key press events (not release/repeat on Windows)
-            if key.kind == KeyEventKind::Press {
-                app.handle_key(key.code);
+        if event::poll(timeout)? {
+            if let Event::Key(key) = event::read()? {
+                // Only handle key press events (not release/repeat on Windows)
+                if key.kind == KeyEventKind::Press {
+                    app.handle_key(key.code);
+                }
             }
         }
 
         // Drain any additional pending key events so held-down keys coalesce
         // into a single state update (and thus one redraw) per frame.
-        while let Some(ev) = poll_event(Duration::ZERO)? {
-            if let Event::Key(key) = ev {
+        while event::poll(Duration::ZERO)? {
+            if let Event::Key(key) = event::read()? {
                 if key.kind == KeyEventKind::Press {
                     app.handle_key(key.code);
                 }
