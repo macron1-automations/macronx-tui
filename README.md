@@ -32,7 +32,7 @@ Download the release binary directly into `~/.local/bin` and make it executable:
 
 ```bash
 mkdir -p ~/.local/bin && \
-curl -fsSL https://github.com/macron1-automations/macronx-tui/releases/download/v1.0.1/macronx-tui -o ~/.local/bin/macronx-tui && \
+curl -fsSL https://github.com/macron1-automations/macronx-tui/releases/download/v1.0.2/macronx-tui -o ~/.local/bin/macronx-tui && \
 chmod +x ~/.local/bin/macronx-tui
 ```
 
@@ -46,11 +46,21 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ### macOS Gatekeeper Note
 
-If macOS flags or blocks execution of the unnotarized binary, clear the quarantine attribute:
+The binary is unnotarized, so on first run macOS may kill it with
+`terminated by signal SIGKILL (Forced quit)`. Run this full sequence to fix it:
 
 ```bash
+# macOS 15+ (Sequoia and later): the blocking attribute is provenance, not quarantine
+xattr -d com.apple.provenance ~/.local/bin/macronx-tui
+
+# If it is still SIGKILLed, ad-hoc re-sign — this is often the step that actually fixes it:
+codesign -s - --force ~/.local/bin/macronx-tui
+
+# Older macOS versions (pre-Sequoia): clear the quarantine attribute instead
 xattr -d com.apple.quarantine ~/.local/bin/macronx-tui
 ```
+
+You can inspect which attributes are set with `xattr -l ~/.local/bin/macronx-tui`.
 
 ### Building from Source
 
@@ -58,6 +68,12 @@ Alternatively, compile from source:
 
 ```bash
 cargo build --release
+```
+
+Or install directly from crates.io:
+
+```bash
+cargo install macronx-tui
 ```
 
 ## Usage
